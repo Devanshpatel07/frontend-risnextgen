@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #0B3A8C;
+  --color-navy-deep: #0D2C63;
+  --color-royal: #1565C0;
+  --color-blue-brand: #2389C4;
+  --color-cyan: #00A8F0;
+  --color-teal: #28AEB7;
+  --color-gold: #E39D2D;
+  --color-tint: #EAF5FF;
+  --color-dark: #0A1A33;
+  --color-muted: #5B6B82;
+  --color-border-subtle: #E1ECF8;
+  --font-heading: 'Rajdhani', 'Exo 2', sans-serif;
+  --font-body: 'Inter', sans-serif;
+}
+
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #0A1A33;
+  background-color: #FFFFFF;
+}
+
+.font-heading {
+  font-family: 'Rajdhani', sans-serif;
+}
+
+.brand-gradient {
+  background: linear-gradient(135deg, #0B3A8C 0%, #1565C0 52%, #00A8F0 100%);
+}
+
+.brand-gradient-text {
+  background: linear-gradient(135deg, #0B3A8C 0%, #1565C0 50%, #00A8F0 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.soft-blue-shadow {
+  box-shadow: 0 10px 30px -5px rgba(21, 101, 192, 0.08), 0 4px 12px -2px rgba(11, 58, 140, 0.04);
+}
+
+.soft-blue-shadow-lg {
+  box-shadow: 0 20px 40px -10px rgba(11, 58, 140, 0.12), 0 8px 20px -4px rgba(0, 168, 240, 0.08);
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes floatReverse {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(6px); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.2s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: floatReverse 5s ease-in-out infinite;
+}
