@@ -18,15 +18,7 @@ import {
 import { ApiService } from '@/services/api';
 import { useToast } from '@/components/ui/ToastProvider';
 import { TableSkeleton } from '@/components/ui/DataStates';
-
-function extractYtPreviewId(url: string): string | null {
-  const m = url
-    .trim()
-    .match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-  if (m) return m[1];
-  if (/^[a-zA-Z0-9_-]{11}$/.test(url.trim())) return url.trim();
-  return null;
-}
+import { extractYouTubeVideoId } from '@/utils/youtube';
 
 export function CourseCurriculumTab({ courseId }: { courseId: string }) {
   const toast = useToast();
@@ -603,7 +595,7 @@ export function CourseVideosTab({ courseId }: { courseId: string }) {
     loadVideos();
   }, [loadVideos]);
 
-  const ytPreviewId = sourceType === 'youtube' ? extractYtPreviewId(youtubeUrl) : null;
+  const ytPreviewId = sourceType === 'youtube' ? extractYouTubeVideoId(youtubeUrl) : null;
 
   const handleVideoFileUpload = async (file: File) => {
     setUploading(true);
@@ -625,7 +617,9 @@ export function CourseVideosTab({ courseId }: { courseId: string }) {
   const handleCreateVideo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (sourceType === 'youtube' && !ytPreviewId) {
-      toast.error('Please enter a valid YouTube video URL (youtube.com/watch?v=... or youtu.be/...).');
+      toast.error(
+        'Please enter a valid YouTube link (watch?v=..., youtu.be/..., studio.youtube.com, shorts, live, or embed).'
+      );
       return;
     }
     if (sourceType === 'upload' && !storageKey) {
@@ -637,7 +631,9 @@ export function CourseVideosTab({ courseId }: { courseId: string }) {
       await ApiService.adminCourses.createVideo(courseId, {
         title: title.trim(),
         sourceType,
-        ...(sourceType === 'youtube' ? { youtubeUrl: youtubeUrl.trim() } : {}),
+        ...(sourceType === 'youtube' && ytPreviewId
+          ? { youtubeUrl: `https://www.youtube.com/watch?v=${ytPreviewId}` }
+          : {}),
         ...(sourceType === 'upload' ? { storageKey, privateSourceUrl } : {}),
         ...(sourceType === 'external' ? { privateSourceUrl: privateSourceUrl.trim() } : {}),
         lesson: lessonId || undefined,
@@ -738,11 +734,16 @@ export function CourseVideosTab({ courseId }: { courseId: string }) {
             <input
               type="text"
               required
-              placeholder="Paste YouTube watch/share/embed/shorts link (e.g., https://www.youtube.com/watch?v=...)"
+              placeholder="Paste any YouTube URL (watch?v=..., youtu.be/..., studio.youtube.com, shorts, live, or <iframe>)"
               value={youtubeUrl}
               onChange={(e) => setYoutubeUrl(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0]"
             />
+            {youtubeUrl.trim() && !ytPreviewId && (
+              <p className="text-[11px] text-amber-700 font-medium">
+                Paste a valid YouTube link or 11-character ID, or switch to &quot;External Stream URL&quot; for direct MP4/CDN links.
+              </p>
+            )}
             {ytPreviewId && (
               <div className="max-w-md aspect-video rounded-lg overflow-hidden border border-[#E2E8F0] bg-black">
                 <iframe
