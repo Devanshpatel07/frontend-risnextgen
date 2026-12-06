@@ -28,6 +28,26 @@ interface WorkspaceProps {
   initialLessonId?: string;
 }
 
+function resolveVideoStreamUrls(relativePlaybackUrl: string): {
+  primaryUrl: string;
+  fallbackUrl: string | null;
+} {
+  if (!relativePlaybackUrl) return { primaryUrl: '', fallbackUrl: null };
+  if (relativePlaybackUrl.startsWith('http://') || relativePlaybackUrl.startsWith('https://')) {
+    return { primaryUrl: relativePlaybackUrl, fallbackUrl: null };
+  }
+  const origin = (process.env.NEXT_PUBLIC_API_ORIGIN || '').trim().replace(/\/+$/, '');
+  const isRemoteOrigin =
+    Boolean(origin) && !origin.includes('localhost') && !origin.includes('127.0.0.1');
+  if (isRemoteOrigin) {
+    return {
+      primaryUrl: `${origin}${relativePlaybackUrl}`,
+      fallbackUrl: relativePlaybackUrl
+    };
+  }
+  return { primaryUrl: relativePlaybackUrl, fallbackUrl: null };
+}
+
 export function VideoPlayerWorkspace({ courseSlug, initialLessonId }: WorkspaceProps) {
   const [course, setCourse] = useState<Course | null>(null);
   const [enrollment, setEnrollment] = useState<Partial<Enrollment> | null>(null);
@@ -41,6 +61,8 @@ export function VideoPlayerWorkspace({ courseSlug, initialLessonId }: WorkspaceP
   const [sourceType, setSourceType] = useState<VideoSourceType>('external');
   const [youtubeVideoId, setYoutubeVideoId] = useState<string>('');
   const [playbackUrl, setPlaybackUrl] = useState<string>('');
+  const [fallbackPlaybackUrl, setFallbackPlaybackUrl] = useState<string | null>(null);
+  const [authorizingPlayback, setAuthorizingPlayback] = useState<boolean>(false);
   const [playbackError, setPlaybackError] = useState<string>('');
   const [watermarkText, setWatermarkText] = useState<string>('');
   const [resumePos, setResumePos] = useState<number>(0);
@@ -101,36 +123,71 @@ export function VideoPlayerWorkspace({ courseSlug, initialLessonId }: WorkspaceP
     loadWorkspace();
   }, [loadWorkspace]);
 
+  const authorizeActiveLesson = useCallback(async (lesson: Lesson | null) => {
+    if (!lesson) return;
+    setSourceType('external');
+    setYoutubeVideoId('');
+    setPlaybackUrl('');
+    setFallbackPlaybackUrl(null);
+    setPlaybackError('');
+
+    if (lesson.lessonType !== 'recorded') {
+      setAuthorizingPlayback(false);
+      return;
+    }
+
+    setAuthorizingPlayback(true);
+    try {
+      const res = await ApiService.authorizePlayback(lesson._id);
+      setSourceType(res.sourceType || (res.youtubeVideoId ? 'youtube' : 'external'));
+      setYoutubeVideoId(res.youtubeVideoId || '');
+      const urls = resolveVideoStreamUrls(res.playbackUrl || '');
+      setPlaybackUrl(urls.primaryUrl);
+      setFallbackPlaybackUrl(urls.fallbackUrl);
+      setWatermarkText(res.watermarkText || '');
+      setResumePos(res.resumePositionSeconds || 0);
+      lastTrackedTimeRef.current = res.resumePositionSeconds || 0;
+    } catch (err) {
+      setYoutubeVideoId('');
+      setPlaybackUrl('');
+      setFallbackPlaybackUrl(null);
+      setPlaybackError((err as Error).message || 'No video recording linked to this lesson yet.');
+    } finally {
+      setAuthorizingPlayback(false);
+    }
+  }, []);
+
   // Authorize signed playback token whenever activeLesson changes
   useEffect(() => {
     if (!activeLesson) return;
     setNotesDraft(activeLesson.progress?.personalNotes || '');
     setNotesSavedMsg('');
     setActionError('');
-    setSourceType('external');
-    setYoutubeVideoId('');
-    setPlaybackUrl('');
-    setPlaybackError('');
+    authorizeActiveLesson(activeLesson);
+  }, [activeLesson?._id, authorizeActiveLesson]);
 
-    if (activeLesson.lessonType !== 'recorded') {
+  const handleVideoElementError = async () => {
+    if (fallbackPlaybackUrl && fallbackPlaybackUrl !== playbackUrl) {
+      const nextUrl = fallbackPlaybackUrl;
+      setFallbackPlaybackUrl(null);
+      setPlaybackUrl(nextUrl);
       return;
     }
-
-    ApiService.authorizePlayback(activeLesson._id)
-      .then((res) => {
-        setSourceType(res.sourceType || (res.youtubeVideoId ? 'youtube' : 'external'));
-        setYoutubeVideoId(res.youtubeVideoId || '');
-        setPlaybackUrl(res.playbackUrl || '');
-        setWatermarkText(res.watermarkText || '');
-        setResumePos(res.resumePositionSeconds || 0);
-        lastTrackedTimeRef.current = res.resumePositionSeconds || 0;
-      })
-      .catch((err) => {
-        setYoutubeVideoId('');
-        setPlaybackUrl('');
-        setPlaybackError((err as Error).message || 'No video recording linked to this lesson yet.');
-      });
-  }, [activeLesson?._id]);
+    let detail = 'Unable to load or decode this video stream.';
+    if (playbackUrl) {
+      try {
+        const probe = await fetch(playbackUrl, { headers: { Range: 'bytes=0-1' } });
+        if (!probe.ok && probe.status !== 206) {
+          const data = await probe.json().catch(() => ({}));
+          detail = data?.message || data?.error || `Video stream failed (HTTP ${probe.status}).`;
+        }
+      } catch {
+        detail = 'Video stream connection failed. Check network or backend server availability.';
+      }
+    }
+    setPlaybackUrl('');
+    setPlaybackError(detail);
+  };
 
   // Seek to last watched timestamp once video metadata loads
   const handleLoadedMetadata = () => {
@@ -348,6 +405,7 @@ export function VideoPlayerWorkspace({ courseSlug, initialLessonId }: WorkspaceP
               >
                 {sourceType === 'youtube' && youtubeVideoId && activeLesson ? (
                   <CustomYouTubePlayer
+                    key={activeLesson._id}
                     youtubeVideoId={youtubeVideoId}
                     initialSeconds={resumePos}
                     watermarkText={watermarkText}
@@ -363,12 +421,16 @@ export function VideoPlayerWorkspace({ courseSlug, initialLessonId }: WorkspaceP
                 ) : playbackUrl ? (
                   <>
                     <video
+                      key={`${activeLesson?._id || 'vid'}:${playbackUrl}`}
                       ref={videoRef}
                       src={playbackUrl}
                       controls
+                      playsInline
+                      preload="metadata"
                       controlsList="nodownload"
                       disablePictureInPicture
                       onLoadedMetadata={handleLoadedMetadata}
+                      onError={handleVideoElementError}
                       onTimeUpdate={() => {
                         if (!activeLesson || !videoRef.current) return;
                         const dur = videoRef.current.duration;
@@ -400,18 +462,29 @@ export function VideoPlayerWorkspace({ courseSlug, initialLessonId }: WorkspaceP
                     </div>
                   </>
                 ) : playbackError ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-rose-200 p-6 text-center gap-2">
+                  <div className="w-full h-full flex flex-col items-center justify-center text-rose-200 p-6 text-center gap-2.5">
                     <AlertCircle className="w-9 h-9 text-rose-400" />
-                    <p className="text-sm font-semibold">{playbackError}</p>
-                    <p className="text-xs text-blue-100/75">
-                      You can review lesson notes &amp; resources below or select another lesson.
+                    <p className="text-sm font-semibold max-w-md">{playbackError}</p>
+                    <p className="text-xs text-blue-100/75 max-w-md">
+                      You can retry playback or review lesson notes &amp; resources below.
                     </p>
+                    {activeLesson && (
+                      <button
+                        type="button"
+                        onClick={() => authorizeActiveLesson(activeLesson)}
+                        className="mt-1 px-4 py-2 rounded-xl bg-[#00A8F0] text-white text-xs font-bold hover:bg-[#1565C0] cursor-pointer transition-colors"
+                      >
+                        Retry Video
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center text-blue-100 p-6 text-center">
                     <Play className="w-10 h-10 text-[#00A8F0] mb-2" />
                     <p className="text-sm font-semibold">
-                      Authorizing encrypted session playback...
+                      {authorizingPlayback
+                        ? 'Authorizing encrypted session playback...'
+                        : 'Preparing course video...'}
                     </p>
                   </div>
                 )}

@@ -746,9 +746,11 @@ export function CourseVideosTab({ courseId }: { courseId: string }) {
             {ytPreviewId && (
               <div className="max-w-md aspect-video rounded-lg overflow-hidden border border-[#E2E8F0] bg-black">
                 <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${ytPreviewId}?rel=0&modestbranding=1`}
+                  src={`https://www.youtube.com/embed/${ytPreviewId}?rel=0&modestbranding=1`}
                   title="YouTube video preview"
-                  className="w-full h-full"
+                  className="w-full h-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
                   allowFullScreen
                 />
               </div>
