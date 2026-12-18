@@ -22,6 +22,7 @@ export default function LoginPage() {
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaNotice, setMfaNotice] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +32,15 @@ export default function LoginPage() {
       const res = await ApiService.login({ email: email.trim(), password });
       if (res.mfaRequired && res.challengeToken) {
         setChallengeToken(res.challengeToken);
-        setMfaNotice('Enter your 6-digit authenticator code or request an email OTP.');
+        setMfaNotice(
+          res.message ||
+            'A 6-digit verification OTP has been dispatched to your Admin email, or use your Authenticator App code.'
+        );
+        if (res.mfaDeliveryWarning) {
+          setErrorMsg(
+            `Email OTP notice: ${res.mfaDeliveryWarning}. Configure SMTP_USER + 16-char Gmail App Password (SMTP_PASS) on Render, or enter your Authenticator App code.`
+          );
+        }
         return;
       }
       setSessionUser(res.user, res.accessToken);
@@ -63,6 +72,7 @@ export default function LoginPage() {
   const handleSendEmailOtp = async () => {
     if (!challengeToken) return;
     setErrorMsg('');
+    setSendingOtp(true);
     try {
       const res = await ApiService.sendMfaEmailOtp(challengeToken);
       await submitWeb3Forms({
@@ -70,11 +80,13 @@ export default function LoginPage() {
         email: email.trim() || 'risnextgenpvtltd@gmail.com',
         subject: `[Admin MFA OTP Requested] ${email.trim()}`,
         formType: 'Admin MFA Email OTP Alert',
-        message: `Admin MFA email verification OTP requested for ${email.trim()}.`
+        message: `Admin MFA email verification OTP dispatched to ${email.trim()}.`
       });
       setMfaNotice(res.message || 'Verification code sent to your email.');
     } catch (err) {
       setErrorMsg((err as Error).message || 'Failed to send email OTP.');
+    } finally {
+      setSendingOtp(false);
     }
   };
 
@@ -131,10 +143,13 @@ export default function LoginPage() {
                   </CTAButton>
                   <button
                     type="button"
+                    disabled={sendingOtp}
                     onClick={handleSendEmailOtp}
-                    className="w-full text-xs font-semibold text-[#1565C0] hover:underline py-1 cursor-pointer"
+                    className="w-full text-xs font-semibold text-[#1565C0] hover:underline py-1 cursor-pointer disabled:opacity-60"
                   >
-                    Send one-time code to my Admin Email instead
+                    {sendingOtp
+                      ? 'Sending 6-digit OTP to Admin Email...'
+                      : 'Resend 6-digit OTP to my Admin Email'}
                   </button>
                 </form>
               ) : (
