@@ -33,14 +33,11 @@ export default function LoginPage() {
       if (res.mfaRequired && res.challengeToken) {
         setChallengeToken(res.challengeToken);
         setMfaNotice(
-          res.message ||
-            'A 6-digit verification OTP has been dispatched to your Admin email, or use your Authenticator App code.'
+          res.mfaDeliveryWarning
+            ? `Enter your 6-digit Authenticator App code. (Email OTP unavailable: ${res.mfaDeliveryWarning}. Copy SMTP_USER & SMTP_PASS from backend/.env into Render → Environment to enable Email OTP.)`
+            : res.message ||
+                'A 6-digit verification OTP has been dispatched to your Admin email, or use your Authenticator App code.'
         );
-        if (res.mfaDeliveryWarning) {
-          setErrorMsg(
-            `Email OTP notice: ${res.mfaDeliveryWarning}. Configure SMTP_USER + 16-char Gmail App Password (SMTP_PASS) on Render, or enter your Authenticator App code.`
-          );
-        }
         return;
       }
       setSessionUser(res.user, res.accessToken);
@@ -150,6 +147,18 @@ export default function LoginPage() {
                     {sendingOtp
                       ? 'Sending 6-digit OTP to Admin Email...'
                       : 'Resend 6-digit OTP to my Admin Email'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChallengeToken(null);
+                      setMfaCode('');
+                      setMfaNotice('');
+                      setErrorMsg('');
+                    }}
+                    className="w-full text-[11px] font-medium text-[#5B6B82] hover:text-[#0A1A33] cursor-pointer"
+                  >
+                    &larr; Back to Email &amp; Password Login
                   </button>
                 </form>
               ) : (
