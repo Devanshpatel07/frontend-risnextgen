@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Save, CheckCircle2, Mail, AlertCircle } from 'lucide-react';
 import { ApiService } from '@/services/api';
 import { useAuth } from '@/hooks/useAuth';
+import { submitWeb3Forms } from '@/utils/web3forms';
 import { CTAButton } from '@/components/CTAButton';
 import { CountryPhoneInput } from '@/components/CountryPhoneInput';
 
@@ -13,6 +14,8 @@ export default function StudentProfilePage() {
   const [phone, setPhone] = useState('');
   const [headline, setHeadline] = useState('');
   const [bio, setBio] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -47,9 +50,36 @@ export default function StudentProfilePage() {
     setMsg('');
     try {
       const res = await ApiService.resendVerification();
-      setMsg(res.message || 'Verification email sent.');
+      if (user?.email) {
+        await submitWeb3Forms({
+          name: user.fullName || 'RIS Student',
+          email: user.email,
+          subject: `[Email Verification OTP] Requested by ${user.email}`,
+          formType: 'Profile Email OTP Request',
+          message: `Student requested 6-digit email verification OTP from profile.`
+        });
+      }
+      setMsg(res.message || 'Verification OTP sent to your email.');
     } catch (err) {
       setErrorMsg((err as Error).message || 'Failed to send verification email.');
+    }
+  };
+
+  const handleVerifyProfileOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email) return;
+    setErrorMsg('');
+    setMsg('');
+    setVerifyingOtp(true);
+    try {
+      const res = await ApiService.verifyEmailOtp({ email: user.email, otp: otpInput.trim() });
+      await refreshUser();
+      setOtpInput('');
+      setMsg(res.message || 'Email verified successfully!');
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Invalid or expired 6-digit OTP.');
+    } finally {
+      setVerifyingOtp(false);
     }
   };
 
@@ -91,14 +121,35 @@ export default function StudentProfilePage() {
               Email Verified
             </span>
           ) : (
-            <button
-              type="button"
-              onClick={handleResendVerify}
-              className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>Resend Verification Email</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResendVerify}
+                className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Send 6-Digit Email OTP</span>
+              </button>
+              <form onSubmit={handleVerifyProfileOtp} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="\d{6}"
+                  placeholder="6-digit OTP"
+                  value={otpInput}
+                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="w-28 px-2.5 py-1.5 rounded-xl border border-[#D8E8F8] text-xs font-mono text-center"
+                />
+                <button
+                  type="submit"
+                  disabled={verifyingOtp || otpInput.length !== 6}
+                  className="px-3 py-1.5 rounded-xl bg-[#0B3A8C] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {verifyingOtp ? '...' : 'Verify'}
+                </button>
+              </form>
+            </div>
           )}
         </div>
 

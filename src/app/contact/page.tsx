@@ -19,6 +19,7 @@ import { FaqAccordion } from '@/components/FaqAccordion';
 import { CountryPhoneInput } from '@/components/CountryPhoneInput';
 import { VerifiedEmailInput } from '@/components/VerifiedEmailInput';
 import { ApiService } from '@/services/api';
+import { submitWeb3Forms } from '@/utils/web3forms';
 import { Course } from '@/types/lms';
 
 export default function ContactPage() {
@@ -55,6 +56,22 @@ export default function ContactPage() {
     setLoading(true);
     try {
       const res = await ApiService.submitContact(formData);
+      const selectedCourse = courses.find((c) => c._id === formData.courseId);
+      await submitWeb3Forms({
+        name: formData.fullName,
+        email: formData.email,
+        subject: `[Contact Inquiry ${res.ticketCode || ''}] ${formData.fullName} — ${formData.inquiryType}`,
+        formType: 'Admissions Contact Inquiry',
+        message: formData.message || 'Callback & syllabus inquiry requested.',
+        extraFields: {
+          ticket_code: res.ticketCode,
+          phone: formData.phone,
+          course: selectedCourse?.title || formData.courseId,
+          inquiry_type: formData.inquiryType,
+          preferred_channel: formData.preferredChannel,
+          experience: formData.experience
+        }
+      });
       setTicketCode(res.ticketCode);
     } catch (err) {
       setErrorMsg((err as Error).message || 'Could not submit inquiry.');

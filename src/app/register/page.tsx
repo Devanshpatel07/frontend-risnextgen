@@ -3,18 +3,19 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { User, Lock, AlertCircle, GraduationCap } from 'lucide-react';
+import { User, Lock, AlertCircle, GraduationCap, KeyRound, CheckCircle2, RefreshCw } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { CTAButton } from '@/components/CTAButton';
 import { CountryPhoneInput } from '@/components/CountryPhoneInput';
 import { VerifiedEmailInput } from '@/components/VerifiedEmailInput';
 import { validateClientEmail } from '@/utils/validation';
+import { submitWeb3Forms } from '@/utils/web3forms';
 import { ApiService } from '@/services/api';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { setSessionUser } = useAuth();
+  const { setSessionUser, refreshUser } = useAuth();
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -23,6 +24,10 @@ export default function RegisterPage() {
   });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpNotice, setOtpNotice] = useState('');
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,11 +41,61 @@ export default function RegisterPage() {
     try {
       const res = await ApiService.register(formData);
       setSessionUser(res.user, res.accessToken);
-      router.push('/learn');
+      await submitWeb3Forms({
+        name: formData.fullName,
+        email: formData.email,
+        subject: `[New Student Registration & OTP] ${formData.fullName}`,
+        formType: 'Student Registration & Email Verification OTP',
+        message: `New student registered (${formData.email}). Email verification OTP dispatched via backend SMTP.`,
+        extraFields: {
+          phone: formData.phone,
+          student_code: res.user?.studentCode,
+          email_dispatched: res.emailDispatched
+        }
+      });
+      setOtpStep(true);
+      setOtpNotice(
+        res.message || `A 6-digit verification OTP has been dispatched to ${formData.email}.`
+      );
     } catch (err) {
       setErrorMsg((err as Error).message || 'Registration failed.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setVerifyingOtp(true);
+    try {
+      await ApiService.verifyEmailOtp({
+        email: formData.email.trim(),
+        otp: otpCode.trim()
+      });
+      await refreshUser().catch(() => {});
+      router.push('/learn');
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Invalid or expired 6-digit OTP.');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setErrorMsg('');
+    try {
+      const res = await ApiService.resendVerification();
+      await submitWeb3Forms({
+        name: formData.fullName,
+        email: formData.email,
+        subject: `[OTP Resend] ${formData.email}`,
+        formType: 'Email Verification OTP Resend',
+        message: `Student requested resend of 6-digit verification OTP for ${formData.email}.`
+      });
+      setOtpNotice(res.message || 'Verification OTP resent to your inbox.');
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'Failed to resend OTP.');
     }
   };
 
@@ -51,14 +106,70 @@ export default function RegisterPage() {
           <div className="bg-white rounded-3xl border border-[#D8E8F8] shadow-2xl overflow-hidden">
             <div className="bg-gradient-to-r from-[#0B3A8C] via-[#1565C0] to-[#00A8F0] p-7 text-white text-center">
               <div className="w-12 h-12 rounded-2xl bg-white/15 mx-auto flex items-center justify-center mb-3">
-                <GraduationCap className="w-6 h-6" />
+                {otpStep ? <KeyRound className="w-6 h-6" /> : <GraduationCap className="w-6 h-6" />}
               </div>
-              <h1 className="font-heading font-extrabold text-3xl">Student Registration</h1>
+              <h1 className="font-heading font-extrabold text-3xl">
+                {otpStep ? 'Verify Email OTP' : 'Student Registration'}
+              </h1>
               <p className="text-xs text-blue-100/90 mt-1">
-                Create your RIS NextGen learner account to access cohorts &amp; LMS tools
+                {otpStep
+                  ? `Enter the 6-digit OTP sent to ${formData.email}`
+                  : 'Create your RIS NextGen learner account to access cohorts & LMS tools'}
               </p>
             </div>
 
+            {otpStep ? (
+              <form onSubmit={handleVerifyOtp} className="p-7 space-y-4">
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+                {otpNotice && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{otpNotice}</span>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#0A1A33] mb-1">
+                    6-Digit Verification OTP *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    maxLength={6}
+                    pattern="\d{6}"
+                    placeholder="000000"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full px-4 py-3 rounded-xl border border-[#D8E8F8] text-center font-mono text-2xl tracking-[0.4em]"
+                  />
+                </div>
+                <CTAButton type="submit" variant="gradient" size="lg" fullWidth disabled={verifyingOtp}>
+                  {verifyingOtp ? 'Verifying OTP...' : 'Verify Email & Enter LMS'}
+                </CTAButton>
+                <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    className="text-[#1565C0] font-semibold inline-flex items-center gap-1 hover:underline cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Resend OTP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/learn')}
+                    className="text-[#5B6B82] font-semibold hover:text-[#0A1A33] cursor-pointer"
+                  >
+                    Continue to Portal &rarr;
+                  </button>
+                </div>
+              </form>
+            ) : (
             <form onSubmit={handleSubmit} className="p-7 space-y-4">
               {errorMsg && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
@@ -137,6 +248,7 @@ export default function RegisterPage() {
                 </Link>
               </p>
             </form>
+            )}
           </div>
         </div>
       </section>

@@ -8,6 +8,7 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { CTAButton } from '@/components/CTAButton';
 import { ApiService } from '@/services/api';
 import { useAuth } from '@/hooks/useAuth';
+import { submitWeb3Forms } from '@/utils/web3forms';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -64,6 +65,13 @@ export default function LoginPage() {
     setErrorMsg('');
     try {
       const res = await ApiService.sendMfaEmailOtp(challengeToken);
+      await submitWeb3Forms({
+        name: email.trim() || 'RIS Admin',
+        email: email.trim() || 'risnextgenpvtltd@gmail.com',
+        subject: `[Admin MFA OTP Requested] ${email.trim()}`,
+        formType: 'Admin MFA Email OTP Alert',
+        message: `Admin MFA email verification OTP requested for ${email.trim()}.`
+      });
       setMfaNotice(res.message || 'Verification code sent to your email.');
     } catch (err) {
       setErrorMsg((err as Error).message || 'Failed to send email OTP.');

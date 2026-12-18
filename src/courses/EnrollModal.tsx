@@ -31,6 +31,7 @@ import {
 } from '@/utils/countries';
 import { validateClientEmail } from '@/utils/validation';
 import { formatCurrencyInr } from '@/utils/format';
+import { submitWeb3Forms } from '@/utils/web3forms';
 
 interface EnrollModalProps {
   isOpen: boolean;
@@ -201,6 +202,18 @@ export function EnrollModal({ isOpen, onClose, selectedCourse }: EnrollModalProp
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature
                 });
+                await submitWeb3Forms({
+                  name: fullName,
+                  email,
+                  subject: `[Course Enrollment ${orderRes.receiptCode}] ${currentCourse.title}`,
+                  formType: 'Course Purchase & Enrollment',
+                  message: `Student enrolled in ${currentCourse.title} (${orderRes.batchLabel}: ${orderRes.batchDate}). Amount: ${orderRes.amount} ${orderRes.currency}.`,
+                  extraFields: {
+                    phone,
+                    receipt_code: orderRes.receiptCode,
+                    order_id: orderRes.orderId
+                  }
+                });
                 setReceipt({
                   reservationId: verifyRes.enrollment?.reservationId || orderRes.receiptCode,
                   receiptCode: orderRes.receiptCode,
@@ -281,6 +294,17 @@ export function EnrollModal({ isOpen, onClose, selectedCourse }: EnrollModalProp
           password: authPassword
         });
         setSessionUser(res.user, res.accessToken);
+        await submitWeb3Forms({
+          name: fullName.trim(),
+          email: email.trim(),
+          subject: `[Enrollment Signup & Email OTP] ${fullName.trim()}`,
+          formType: 'Checkout Registration & Email OTP Alert',
+          message: `New student registered during checkout (${email.trim()}). Email verification OTP dispatched via backend SMTP.`,
+          extraFields: {
+            phone: phone.trim(),
+            course: currentCourse?.title
+          }
+        });
       } else {
         const res = await ApiService.login({
           email: email.trim(),
@@ -312,6 +336,18 @@ export function EnrollModal({ isOpen, onClose, selectedCourse }: EnrollModalProp
         razorpay_order_id: pendingOrder.orderId,
         razorpay_payment_id: pendingOrder.mockHint.paymentId,
         razorpay_signature: pendingOrder.mockHint.signature
+      });
+      await submitWeb3Forms({
+        name: fullName,
+        email,
+        subject: `[Course Enrollment ${pendingOrder.receiptCode}] ${pendingOrder.courseTitle}`,
+        formType: 'Course Enrollment Confirmation',
+        message: `Student enrolled in ${pendingOrder.courseTitle} (${pendingOrder.batchLabel}: ${pendingOrder.batchDate}). Amount: ${pendingOrder.amount} ${pendingOrder.currency}.`,
+        extraFields: {
+          phone,
+          receipt_code: pendingOrder.receiptCode,
+          order_id: pendingOrder.orderId
+        }
       });
       setReceipt({
         reservationId: verifyRes.enrollment?.reservationId || pendingOrder.receiptCode,

@@ -87,6 +87,10 @@ export const ApiService = {
     apiRequest('/auth/me', { method: 'PATCH', body: JSON.stringify(payload) }),
   verifyEmail: (token: string) =>
     apiRequest('/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) }),
+  sendVerificationOtp: (email: string) =>
+    apiRequest('/auth/send-verification-otp', { method: 'POST', body: JSON.stringify({ email }) }),
+  verifyEmailOtp: (payload: { email: string; otp: string }) =>
+    apiRequest('/auth/verify-email-otp', { method: 'POST', body: JSON.stringify(payload) }),
   resendVerification: () => apiRequest('/auth/resend-verification', { method: 'POST' }),
   forgotPassword: (email: string) =>
     apiRequest('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),

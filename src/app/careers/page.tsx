@@ -24,6 +24,7 @@ import { CTAButton } from '@/components/CTAButton';
 import { CountryPhoneInput } from '@/components/CountryPhoneInput';
 import { VerifiedEmailInput } from '@/components/VerifiedEmailInput';
 import { ApiService } from '@/services/api';
+import { submitWeb3Forms } from '@/utils/web3forms';
 import { REMOTE_OPPORTUNITIES } from '@/utils/brandData';
 
 export default function CareersPage() {
@@ -67,6 +68,22 @@ export default function CareersPage() {
     setLoading(true);
     try {
       const res = await ApiService.submitCareerApplication(formData);
+      await submitWeb3Forms({
+        name: formData.fullName,
+        email: formData.email,
+        subject: `[Career Application ${res.applicationId || ''}] ${formData.fullName} — ${formData.opportunity}`,
+        formType: 'Remote Mentor / Faculty Application',
+        message: formData.introduction || `Applied for ${formData.opportunity}`,
+        extraFields: {
+          application_id: res.applicationId,
+          phone: formData.phone,
+          role: formData.opportunity,
+          expertise: formData.expertise,
+          experience: formData.experience,
+          linkedin: formData.linkedin,
+          resume: formData.resumeName
+        }
+      });
       setSubmittedId(res.applicationId);
       const latest = await ApiService.getCareerApplications();
       setRecentApps(latest.items || []);

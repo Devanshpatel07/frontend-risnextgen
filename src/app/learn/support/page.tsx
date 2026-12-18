@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { LifeBuoy, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { ApiService } from '@/services/api';
+import { useAuth } from '@/hooks/useAuth';
+import { submitWeb3Forms } from '@/utils/web3forms';
 import { SupportTicketItem } from '@/types/lms';
 import { CTAButton } from '@/components/CTAButton';
 import { EmptyStateBox } from '@/dashboard/DashboardCards';
 import { formatDateTime } from '@/utils/format';
 
 export default function StudentSupportPage() {
+  const { user } = useAuth();
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [subject, setSubject] = useState('');
@@ -38,15 +41,28 @@ export default function StudentSupportPage() {
     setSuccessMsg('');
     setSubmitting(true);
     try {
-      await ApiService.createTicket({
+      const res = await ApiService.createTicket({
         subject: subject.trim(),
         category,
         priority,
         message: message.trim()
       });
+      await submitWeb3Forms({
+        name: user?.fullName || 'RIS Enrolled Student',
+        email: user?.email || 'risnextgenpvtltd@gmail.com',
+        subject: `[Student Query ${res.ticket?.ticketCode || ''}] ${subject.trim()}`,
+        formType: 'Student Portal Support Query',
+        message: message.trim(),
+        extraFields: {
+          ticket_code: res.ticket?.ticketCode,
+          student_code: user?.studentCode,
+          category,
+          priority
+        }
+      });
       setSubject('');
       setMessage('');
-      setSuccessMsg('Support ticket submitted to the RIS NextGen helpdesk.');
+      setSuccessMsg('Support ticket submitted to helpdesk & emailed via Web3Forms.');
       loadTickets();
     } catch (err) {
       setErrorMsg((err as Error).message || 'Could not create support ticket.');
@@ -60,9 +76,21 @@ export default function StudentSupportPage() {
     if (!text) return;
     setErrorMsg('');
     try {
+      const targetTicket = tickets.find((t) => t._id === ticketId);
       await ApiService.replyToTicket(ticketId, { message: text });
+      await submitWeb3Forms({
+        name: user?.fullName || 'RIS Enrolled Student',
+        email: user?.email || 'risnextgenpvtltd@gmail.com',
+        subject: `[Student Reply ${targetTicket?.ticketCode || ticketId}] ${targetTicket?.subject || 'Support Follow-up'}`,
+        formType: 'Student Support Ticket Reply',
+        message: text,
+        extraFields: {
+          ticket_code: targetTicket?.ticketCode,
+          student_code: user?.studentCode
+        }
+      });
       setReplyDraft((prev) => ({ ...prev, [ticketId]: '' }));
-      setSuccessMsg('Reply added to ticket.');
+      setSuccessMsg('Reply added to ticket and mailed to support.');
       loadTickets();
     } catch (err) {
       setErrorMsg((err as Error).message || 'Failed to send reply.');

@@ -6,6 +6,7 @@ import { CTAButton } from './CTAButton';
 import { CountryPhoneInput } from './CountryPhoneInput';
 import { VerifiedEmailInput } from './VerifiedEmailInput';
 import { ApiService } from '@/services/api';
+import { submitWeb3Forms } from '@/utils/web3forms';
 import { Course } from '@/types/lms';
 
 interface LeadFormProps {
@@ -62,6 +63,20 @@ export function LeadForm({
         inquiryType: 'counseling',
         preferredChannel: 'WhatsApp',
         message: 'Requested free 1-on-1 career counselling call via LeadForm.'
+      });
+      const selectedCourse = courses.find((c) => c._id === formData.courseId);
+      await submitWeb3Forms({
+        name: formData.fullName,
+        email: formData.email,
+        subject: `[Callback Lead ${res.ticketCode || ''}] ${formData.fullName}`,
+        formType: '1-on-1 Counselling Lead Form',
+        message: `Requested free 1-on-1 career counselling call (${formData.experience}).`,
+        extraFields: {
+          ticket_code: res.ticketCode,
+          phone: formData.phone,
+          course: selectedCourse?.title || formData.courseId,
+          experience: formData.experience
+        }
       });
       setSubmittedCode(res.ticketCode || 'INQ-LOGGED');
       onSuccess?.();
